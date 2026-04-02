@@ -1,0 +1,7 @@
+BridgeGUI.exe
+dist/
+build/
+__pycache__/
+*.pyc
+*.pyo
+.claude/
