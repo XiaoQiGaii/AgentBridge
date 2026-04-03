@@ -1,5 +1,5 @@
 {
   "language": "en",
   "runner_shell": "wt_nu",
-  "show_console": true
+  "show_console": false
 }
