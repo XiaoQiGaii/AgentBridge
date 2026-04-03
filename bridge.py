@@ -665,6 +665,7 @@ def action_attach(task_id: int, hwnd: int = None, pid: int = None) -> dict:
     bridge_info = {
         "task_id": task_id,
         "bridge_project_id": PROJECT_ID,
+        "bridge_port": BRIDGE_PORT,
         "state": "idle",
         "window_hwnd": hwnd,
         "process_pid": pid,
@@ -973,6 +974,7 @@ def action_open_runner(task_id: int) -> dict:
         "session_id": None,
         "launch_time": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "bridge_project_id": PROJECT_ID,
+        "bridge_port": BRIDGE_PORT,
         "repo_path": "",
         "prev_total_tokens": 0,
         "total_tokens_est": 0,
@@ -1197,9 +1199,12 @@ def action_list() -> dict:
             tid = info.get("task_id")
             if tid is None:
                 continue
-            # 只列出本 Bridge 创建的 runner（兼容旧文件：没有 bridge_project_id 字段则显示）
-            owner = info.get("bridge_project_id")
-            if owner and owner != PROJECT_ID:
+            # 只列出本 Bridge 创建的 runner（port 优先，兼容旧文件）
+            owner_port = info.get("bridge_port")
+            if owner_port and owner_port != BRIDGE_PORT:
+                continue
+            owner_proj = info.get("bridge_project_id")
+            if not owner_port and owner_proj and owner_proj != PROJECT_ID:
                 continue
             state = detect_state(tid)
             runners.append({
