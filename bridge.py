@@ -62,7 +62,7 @@ TASK_DIR = PROJECT_CLAUDE_DIR / "tasks"
 TASK_DIR.mkdir(parents=True, exist_ok=True)
 DOCS_DIR = PROJECT_CLAUDE_DIR / "Docs"
 DOCS_DIR.mkdir(parents=True, exist_ok=True)
-SESSION_DIR_FILE = TASK_DIR / "active_session.txt"   # 存当前 session 子目录名
+SESSION_DIR_FILE = TASK_DIR / f"active_session_{BRIDGE_PORT}.txt"  # 按端口隔离，多 Bridge 互不干扰
 # REPO_MAP: 内置默认 + 环境变量扩展
 # 格式: REPO_MAP_EXTRA="key1=path1,key2=path2"
 REPO_MAP = {
