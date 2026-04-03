@@ -23,6 +23,25 @@ AgentBridge
 
 ---
 
+## Build / 构建
+
+```bat
+build.bat
+```
+
+Requirements / 依赖：
+
+- [Python 3.11+](https://www.python.org/)
+- [Windows Terminal](https://aka.ms/terminal)
+- [Nushell](https://www.nushell.sh/) — required for `New Runner (WT+nu)` / 新建子 Agent 窗口所需
+- PyInstaller + psutil
+
+```bat
+pip install pyinstaller psutil
+```
+
+---
+
 ## Quick Start / 快速启动
 
 Double-click `BridgeGUI.exe` — no installation required. A startup dialog will appear to configure the port and project ID.
@@ -219,20 +238,6 @@ Agent A simply switches ports to control different sub-agent clusters.
 | `language` | `en` / `zh` | GUI language |
 | `runner_shell` | `wt_nu` / `wt_pwsh` | Shell used for new sub-agent windows |
 | `show_console` | `true` / `false` | Show console window (for debugging) |
-
----
-
-## Build / 构建
-
-```bat
-build.bat
-```
-
-Requirements: Python 3.11+, PyInstaller, psutil
-
-```bat
-pip install pyinstaller psutil
-```
 
 ---
 
