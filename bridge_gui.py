@@ -15,6 +15,23 @@ import sys
 import subprocess
 from pathlib import Path
 
+# ── 早期配置读取（在 WT 重启判断之前）──────────────────
+def _load_early_config() -> dict:
+    """极早期读取 bridge_config.json，仅用 stdlib，不依赖任何重型 import。"""
+    import json as _json
+    try:
+        if getattr(sys, "frozen", False):
+            _cfg = Path(sys.executable).parent / "bridge_config.json"
+        else:
+            _cfg = Path(__file__).parent / "bridge_config.json"
+        if _cfg.exists():
+            return _json.load(open(_cfg, encoding="utf-8"))
+    except Exception:
+        pass
+    return {}
+
+_EARLY_CONFIG = _load_early_config()
+
 # ── 早期 WT 检测（在所有重型 import 之前）────────────────
 def _early_wt_check() -> bool:
     try:
@@ -31,7 +48,8 @@ def _early_wt_check() -> bool:
         pass
     return False
 
-if not _early_wt_check():
+# show_console=false 时跳过 WT 重启，直接隐藏控制台即可
+if _EARLY_CONFIG.get("show_console", False) and not _early_wt_check():
     try:
         exe = sys.executable
         subprocess.Popen(["wt", "nt", "--title", "Bridge", "--", exe] + sys.argv[1:], shell=False)
@@ -104,7 +122,7 @@ _STRINGS = {
     "dashboard_checking": {"zh": "Dashboard: 检查中...","en": "Dashboard: Checking..."},
     "dashboard_online":   {"zh": "Dashboard: 在线",    "en": "Dashboard: Online"},
     "dashboard_offline":  {"zh": "Dashboard: 离线",    "en": "Dashboard: Offline"},
-    "state_unknown":      {"zh": "状态: --",           "en": "State: --"},
+    "state_unknown":      {"zh": "Status: --",          "en": "State: --"},
     "pid_unknown":        {"zh": "PID: --",            "en": "PID: --"},
     "session_unknown":    {"zh": "Session: --",        "en": "Session: --"},
     "tokens_unknown":     {"zh": "Tokens: --",         "en": "Tokens: --"},
@@ -113,6 +131,8 @@ _STRINGS = {
     "startup_title":      {"zh": "Bridge 启动配置",    "en": "Bridge Startup Config"},
     "port_label":         {"zh": "端口:",              "en": "Port:"},
     "project_id_label":   {"zh": "项目 ID:",           "en": "Project ID:"},
+    "project_root_label": {"zh": "项目根目录:",         "en": "Project Root:"},
+    "browse":             {"zh": "浏览",               "en": "Browse"},
     "launch":             {"zh": "启动",               "en": "Launch"},
     "cancel":             {"zh": "取消",               "en": "Cancel"},
     # 错误提示
@@ -120,8 +140,9 @@ _STRINGS = {
     "port_error_msg":     {"zh": "端口必须是数字，当前值: {}", "en": "Port must be a number, got: {}"},
     "port_busy_title":    {"zh": "端口已被占用",        "en": "Port In Use"},
     "port_busy_msg":      {"zh": "端口 {} 已被占用，请换一个端口再启动。", "en": "Port {} is already in use. Please choose another port."},
+    "clean_session_label": {"zh": "清除该端口的旧任务记录", "en": "Clear old task records for this port"},
     # 动态状态标签
-    "state_value":        {"zh": "状态: {}",           "en": "State: {}"},
+    "state_value":        {"zh": "Status: {}",          "en": "State: {}"},
     "task_pid":           {"zh": "Task {}  PID: {}",   "en": "Task {}  PID: {}"},
     "window_title":       {"zh": "窗口: {}",           "en": "Window: {}"},
     "session_id":         {"zh": "Session: {}...",     "en": "Session: {}..."},
@@ -1110,11 +1131,11 @@ def _show_startup_dialog(root: tk.Tk) -> bool:
 
     dlg = tk.Toplevel(root)
     dlg.title(T("startup_title"))
-    dlg.geometry("320x160")
+    dlg.geometry("460x240")
     dlg.resizable(False, False)
     dlg.grab_set()  # 模态
 
-    pad = {"padx": 12, "pady": 6}
+    pad = {"padx": 12, "pady": 4}
 
     tk.Label(dlg, text=T("port_label"), anchor="w").grid(row=0, column=0, sticky="w", **pad)
     port_var = tk.StringVar(value=os.environ.get("BRIDGE_PORT", "3121"))
@@ -1123,6 +1144,21 @@ def _show_startup_dialog(root: tk.Tk) -> bool:
     tk.Label(dlg, text=T("project_id_label"), anchor="w").grid(row=1, column=0, sticky="w", **pad)
     proj_var = tk.StringVar(value=os.environ.get("PROJECT_ID", "default"))
     tk.Entry(dlg, textvariable=proj_var, width=20).grid(row=1, column=1, sticky="w", **pad)
+
+    tk.Label(dlg, text=T("project_root_label"), anchor="w").grid(row=2, column=0, sticky="w", **pad)
+    root_frame = tk.Frame(dlg)
+    root_frame.grid(row=2, column=1, sticky="we", **pad)
+    root_var = tk.StringVar(value=os.environ.get("PROJECT_ROOT", str(bridge.PROJECT_ROOT)))
+    tk.Entry(root_frame, textvariable=root_var, width=28).pack(side=tk.LEFT)
+    def _browse_root():
+        d = filedialog.askdirectory(initialdir=root_var.get(), parent=dlg)
+        if d:
+            root_var.set(d)
+    tk.Button(root_frame, text=T("browse"), command=_browse_root).pack(side=tk.LEFT, padx=(4, 0))
+
+    clean_var = tk.BooleanVar(value=False)
+    ttk.Checkbutton(dlg, text=T("clean_session_label"), variable=clean_var).grid(
+        row=3, column=0, columnspan=2, sticky="w", **pad)
 
     confirmed = [False]
 
@@ -1148,7 +1184,23 @@ def _show_startup_dialog(root: tk.Tk) -> bool:
             return
         os.environ["BRIDGE_PORT"] = port_str
         os.environ["PROJECT_ID"] = proj_var.get().strip()
+        pr = root_var.get().strip()
+        if pr:
+            os.environ["PROJECT_ROOT"] = pr
+        # 清除旧 session 记录：删除 active_session_<PORT>.txt
+        # 注意：必须用新 PROJECT_ROOT 计算 TASK_DIR
+        new_task_dir = Path(pr) / ".claude" / "tasks" if pr else bridge.TASK_DIR
+        if clean_var.get():
+            session_file = new_task_dir / f"active_session_{port_str}.txt"
+            if session_file.exists():
+                session_file.unlink()
         importlib.reload(bridge)
+        # 刷新 gui 模块级引用，使其指向 reload 后的新值
+        global PROJECT_ROOT, PRESET_DIRS, TASK_DIR, DOCS_DIR
+        PROJECT_ROOT = bridge.PROJECT_ROOT
+        PRESET_DIRS = bridge.REPO_MAP
+        TASK_DIR = bridge.TASK_DIR
+        DOCS_DIR = bridge.DOCS_DIR
         confirmed[0] = True
         dlg.destroy()
 
@@ -1156,7 +1208,7 @@ def _show_startup_dialog(root: tk.Tk) -> bool:
         dlg.destroy()
 
     btn_frame = tk.Frame(dlg)
-    btn_frame.grid(row=2, column=0, columnspan=2, pady=10)
+    btn_frame.grid(row=4, column=0, columnspan=2, pady=10)
     tk.Button(btn_frame, text=T("launch"), width=10, command=on_launch).pack(side="left", padx=8)
     tk.Button(btn_frame, text=T("cancel"), width=10, command=on_cancel).pack(side="left", padx=8)
 
